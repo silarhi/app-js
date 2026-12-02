@@ -18,6 +18,15 @@
 export { type AutoSubmitOptions, autoSubmit } from './autoSubmit'
 export { type CheckAllOptions, checkAll } from './checkAll'
 export { type CopyToClipboardOptions, copyToClipboard } from './copyToClipboard'
+export { type PasskeyLoginOptions, passkeyLogin } from './passkeyLogin'
 export { type PasswordToggleOptions, passwordToggle } from './passwordToggle'
 export { type SubmitOnceOptions, submitOnce } from './submitOnce'
-export { WEBAUTHN_MESSAGES, type WebauthnMessages, type WebauthnOptions, webauthn } from './webauthn'
+export {
+    WEBAUTHN_MESSAGES,
+    type WebauthnErrorHandler,
+    type WebauthnFailure,
+    type WebauthnMessages,
+    type WebauthnOptions,
+    type WebauthnRequestOptionsJson,
+    webauthn,
+} from './webauthn'

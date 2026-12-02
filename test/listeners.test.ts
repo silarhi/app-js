@@ -574,4 +574,117 @@ describe('webauthn', () => {
 
         expect(byId('error')?.textContent).toBe('Your browser does not support passkeys.')
     })
+
+    it('asks without a click on a form that autostarts, never to register', async () => {
+        const get = stubCredentials(async () => new FakeAssertion())
+        const submitted = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => undefined)
+        mountFixture(LOGIN.replace('<form ', '<form data-webauthn-autostart '), { listeners: [webauthn()] })
+
+        await vi.waitFor(() => expect(submitted).toHaveBeenCalledOnce())
+        expect(get).toHaveBeenCalledOnce()
+
+        resetFixtures()
+        mountFixture(PAGE.replace('<form ', '<form data-webauthn-autostart '), { listeners: [webauthn()] })
+        await settle()
+
+        expect(get).toHaveBeenCalledOnce()
+    })
+
+    it('hands its failures to onError, and calls beforeSubmit before submitting', async () => {
+        const ceremony = stubCredentials(async () => {
+            throw new DOMException('Cancelled', 'NotAllowedError')
+        })
+        const onError = vi.fn()
+        const beforeSubmit = vi.fn()
+        mountFixture(LOGIN, { listeners: [webauthn({ onError, beforeSubmit })] })
+        const sent = vi.spyOn(form('passkey'), 'submit').mockImplementation(() => {
+            expect(beforeSubmit).toHaveBeenCalledWith(
+                form('passkey'),
+                expect.objectContaining({ app: expect.anything() })
+            )
+        })
+
+        submit()
+        await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+        expect(onError.mock.calls[0][0]).toBe(form('passkey'))
+        expect(onError.mock.calls[0][1]).toMatchObject({
+            reason: 'notAllowed',
+            message: 'The passkey was not used: try again.',
+        })
+        expect(byId('error')?.hidden).toBe(true)
+
+        ceremony.mockImplementation(async () => new FakeAssertion())
+        submit()
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
+    })
+
+    it('takes an InvalidStateError of a login as any other failure', async () => {
+        stubCredentials(async () => {
+            throw new DOMException('Pending', 'InvalidStateError')
+        })
+        mountFixture(LOGIN, { listeners: [webauthn()] })
+
+        submit()
+
+        await vi.waitFor(() => expect(byId('error')?.textContent).toBe('The passkey failed: Pending'))
+    })
+
+    it("uses the browser's own JSON parsers and toJSON() when it has them", async () => {
+        const parsed = { challenge: new Uint8Array([9]) }
+        class NativeAssertion extends FakeAssertion {
+            toJSON() {
+                return { id: 'native' }
+            }
+            static parseRequestOptionsFromJSON = vi.fn(() => parsed)
+        }
+        const get = vi.fn(async (_options: CredentialRequestOptions) => new NativeAssertion())
+        vi.stubGlobal('PublicKeyCredential', NativeAssertion)
+        vi.stubGlobal('navigator', { ...navigator, credentials: { get } })
+        mountFixture(LOGIN, { listeners: [webauthn()] })
+        vi.spyOn(form('passkey'), 'submit').mockImplementation(() => undefined)
+
+        submit()
+
+        await vi.waitFor(() => expect(input('response').value).toBe('{"id":"native"}'))
+        expect(get.mock.calls[0][0].publicKey).toBe(parsed)
+        expect(NativeAssertion.parseRequestOptionsFromJSON).toHaveBeenCalledWith(
+            expect.objectContaining({ challenge: 'AQID' })
+        )
+    })
+
+    it("registers with the browser's own parser when it has one", async () => {
+        const parsed = { challenge: new Uint8Array([9]), user: { id: new Uint8Array([8]) } }
+        class NativeCredential extends FakeCredential {
+            static parseCreationOptionsFromJSON = vi.fn(() => parsed)
+        }
+        const create = vi.fn(async (_options: CredentialCreationOptions) => new NativeCredential())
+        vi.stubGlobal('PublicKeyCredential', NativeCredential)
+        vi.stubGlobal('navigator', { ...navigator, credentials: { create } })
+        mountFixture(PAGE, { listeners: [webauthn()] })
+        const sent = vi.spyOn(form('passkey'), 'submit').mockImplementation(() => undefined)
+
+        submit()
+
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
+        expect(create.mock.calls[0][0].publicKey).toBe(parsed)
+    })
+
+    it('decodes the options itself when the browser parser refuses them', async () => {
+        class StrictCredential extends FakeCredential {
+            static parseCreationOptionsFromJSON = vi.fn(() => {
+                throw new TypeError('Not base64url')
+            })
+        }
+        const create = vi.fn(async (_options: CredentialCreationOptions) => new StrictCredential())
+        vi.stubGlobal('PublicKeyCredential', StrictCredential)
+        vi.stubGlobal('navigator', { ...navigator, credentials: { create } })
+        mountFixture(PAGE.replace('"id":"BAU"', '"id":"BAU="'), { listeners: [webauthn()] })
+        const sent = vi.spyOn(form('passkey'), 'submit').mockImplementation(() => undefined)
+
+        submit()
+
+        await vi.waitFor(() => expect(sent).toHaveBeenCalledOnce())
+        const publicKey = create.mock.calls[0][0].publicKey as PublicKeyCredentialCreationOptions
+        expect([...new Uint8Array(publicKey.user.id as ArrayBuffer)]).toEqual([4, 5])
+    })
 })
