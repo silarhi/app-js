@@ -647,9 +647,12 @@ no `submit` event (release a leave-the-page guard there). Options are read with 
 `toJSON()` when it has them; without them (iOS before 18.4), or when the parser refuses padded base64, the listeners
 decode base64url themselves.
 
-`passkeyLogin()` fits the firewall authenticator of `web-auth/webauthn-symfony-bundle`: the options URL is POSTed `{}`
-and answers fresh request options (`allowCredentials: []`), the result URL is POSTed the browser's answer and answers
-2xx `{"location": "…"}` once signed in, 4xx when it refuses the passkey (`refused`). When
+`passkeyLogin()` knows no server: `getOptions(element, signal)` fetches the options of a new login (a fresh challenge,
+no allowed credentials, binary values in base64url) and `verify(credential, element, signal)` sends the browser's answer,
+resolving to where to go once signed in (`null`: this page again) or `false` when the server refuses the passkey
+(`refused`). By default they use two URLs on the element: `data-passkey-login-options` is POSTed `{}` and answers the
+options as JSON, `data-passkey-login-result` is POSTed the answer and answers 2xx `{"location": "…"}`, or a 4xx to
+refuse (the shape of `web-auth/webauthn-symfony-bundle`'s firewall authenticator behind a JSON success handler). When
 `getClientCapabilities()` (or `isConditionalMediationAvailable()`) says the browser has passkey autofill, a conditional
 request waits on connect; a browser that answers neither is not asked. The button is shown once the browser has
 WebAuthn; its click aborts the conditional request, waits for it to settle, then asks through the browser's dialog.

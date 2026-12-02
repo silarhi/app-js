@@ -17,11 +17,11 @@ import {
     hasConditionalMediation,
     hasWebauthn,
     hideFailure,
-    type RequestOptionsJson,
     showFailure,
     WEBAUTHN_MESSAGES,
     type WebauthnErrorHandler,
     type WebauthnMessages,
+    type WebauthnRequestOptionsJson,
 } from './webauthnSupport'
 
 export interface PasskeyLoginOptions {
@@ -30,17 +30,30 @@ export interface PasskeyLoginOptions {
     messages?: Partial<WebauthnMessages>
     /** Shows a failure. Default: its message in the element's `[data-webauthn-error]`, unhidden. */
     onError?: WebauthnErrorHandler<HTMLElement>
-    /** Once signed in, given the `location` the server answered. Default: `window.location.assign()`. */
+    /** Once signed in, given where to go. Default: `window.location.assign()`. */
     onSuccess?: (location: string, element: HTMLElement, context: ConnectContext) => void
+    /**
+     * Fetches the options of a new login: a fresh challenge, no allowed
+     * credentials, binary values in base64url. Default: POSTs `{}` to the
+     * element's `data-passkey-login-options` and reads the JSON answer.
+     */
+    getOptions?: (element: HTMLElement, signal: AbortSignal) => Promise<WebauthnRequestOptionsJson>
+    /**
+     * Sends the browser's answer (JSON, binary values in base64url); resolves
+     * to where to go once signed in (`null`: this page again), or `false` when
+     * the server refuses the passkey. Default: POSTs it to the element's
+     * `data-passkey-login-result`, reads `location` from a 2xx JSON answer, and
+     * takes a 4xx as refused.
+     */
+    verify?: (credential: object, element: HTMLElement, signal: AbortSignal) => Promise<string | null | false>
 }
 
 /** `conditional`: the autofill of the email field; `modal`: the browser's own dialog, after a click */
 type Mediation = 'conditional' | 'modal'
 
 /**
- * Sign in with a passkey, no password: the login of web-auth's
- * `webauthn-symfony-bundle` firewall authenticator, or any server with the
- * same two URLs on the element.
+ * Sign in with a passkey, no password. The server is reached through
+ * `getOptions` and `verify`; by default, two URLs on the element:
  *
  * - `data-passkey-login-options`: POSTed `{}`, answers the request options (a
  *   fresh challenge, `allowCredentials: []`)
@@ -67,6 +80,8 @@ export function passkeyLogin({
     messages = {},
     onError = showFailure,
     onSuccess = (location) => window.location.assign(location),
+    getOptions,
+    verify,
 }: PasskeyLoginOptions = {}): Listener<HTMLElement> {
     const text = { ...WEBAUTHN_MESSAGES, ...messages }
 
@@ -75,9 +90,14 @@ export function passkeyLogin({
         connect(element, context) {
             const optionsUrl = element.dataset.passkeyLoginOptions
             const resultUrl = element.dataset.passkeyLoginResult
-            if (!optionsUrl || !resultUrl) {
-                throw new Error('A passkey login needs its data-passkey-login-options and data-passkey-login-result.')
+            if ((!getOptions && !optionsUrl) || (!verify && !resultUrl)) {
+                throw new Error(
+                    'A passkey login needs its data-passkey-login-options and data-passkey-login-result, or getOptions and verify.'
+                )
             }
+            const fetchOptions = getOptions ?? (async (_element, signal) => postOptions(String(optionsUrl), signal))
+            const sendAnswer =
+                verify ?? (async (credential, _element, signal) => postAnswer(String(resultUrl), credential, signal))
             if (!hasWebauthn()) {
                 return () => undefined
             }
@@ -95,9 +115,8 @@ export function passkeyLogin({
             const attempt = async (mediation: Mediation, signal: AbortSignal): Promise<boolean> => {
                 let acted = mediation === 'modal'
                 try {
-                    const options = await sendJson<RequestOptionsJson>('POST', optionsUrl, {}, { signal })
                     const credential = await navigator.credentials.get({
-                        publicKey: decodeRequestOptions(options as RequestOptionsJson),
+                        publicKey: decodeRequestOptions(await fetchOptions(element, signal)),
                         mediation: mediation === 'conditional' ? 'conditional' : undefined,
                         signal,
                     })
@@ -106,17 +125,12 @@ export function passkeyLogin({
                     }
                     acted = true
                     hideFailure(element)
-                    const result = await sendJson<{ location?: unknown }>(
-                        'POST',
-                        resultUrl,
-                        encodeCredential(credential),
-                        { signal }
-                    )
-                    onSuccess(
-                        typeof result?.location === 'string' ? result.location : window.location.href,
-                        element,
-                        context
-                    )
+                    const location = await sendAnswer(encodeCredential(credential), element, signal)
+                    if (location === false) {
+                        onError(element, { reason: 'refused', message: text.refused }, context)
+                        return true
+                    }
+                    onSuccess(location ?? window.location.href, element, context)
 
                     return false
                 } catch (error) {
@@ -127,10 +141,7 @@ export function passkeyLogin({
                         context.app.reportError(error, { type: 'connect', listener, element })
                         return false
                     }
-                    const failure =
-                        error instanceof HttpError && error.status >= 400 && error.status < 500
-                            ? { reason: 'refused' as const, message: text.refused, error }
-                            : failureOf(error, false, text)
+                    const failure = failureOf(error, false, text)
                     if (failure) {
                         onError(element, failure, context)
                     }
@@ -183,4 +194,23 @@ export function passkeyLogin({
     }
 
     return listener
+}
+
+/** The default `getOptions`: POSTs `{}`, reads the JSON answer */
+async function postOptions(url: string, signal: AbortSignal): Promise<WebauthnRequestOptionsJson> {
+    return (await sendJson<WebauthnRequestOptionsJson>('POST', url, {}, { signal })) as WebauthnRequestOptionsJson
+}
+
+/** The default `verify`: POSTs the answer, reads `location`; a 4xx is a refusal */
+async function postAnswer(url: string, credential: object, signal: AbortSignal): Promise<string | null | false> {
+    try {
+        const result = await sendJson<{ location?: unknown }>('POST', url, credential, { signal })
+
+        return typeof result?.location === 'string' ? result.location : null
+    } catch (error) {
+        if (error instanceof HttpError && error.status >= 400 && error.status < 500) {
+            return false
+        }
+        throw error
+    }
 }

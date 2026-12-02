@@ -118,8 +118,8 @@ export type CreationOptionsJson = Omit<
     excludeCredentials?: CredentialDescriptorJson[]
 }
 
-/** The options of a login as the server sends them */
-export type RequestOptionsJson = Omit<PublicKeyCredentialRequestOptions, 'challenge' | 'allowCredentials'> & {
+/** The options of a login as the server sends them: binary values in base64url */
+export type WebauthnRequestOptionsJson = Omit<PublicKeyCredentialRequestOptions, 'challenge' | 'allowCredentials'> & {
     challenge: string
     allowCredentials?: CredentialDescriptorJson[]
 }
@@ -210,7 +210,7 @@ export function decodeCreationOptions(options: CreationOptionsJson): PublicKeyCr
 }
 
 /** The options of a login for `navigator.credentials.get()`: the browser's parser when it has one */
-export function decodeRequestOptions(options: RequestOptionsJson): PublicKeyCredentialRequestOptions {
+export function decodeRequestOptions(options: WebauthnRequestOptionsJson): PublicKeyCredentialRequestOptions {
     const native = parseNatively(statics().parseRequestOptionsFromJSON, options)
     if (native) {
         return native

@@ -17,11 +17,11 @@ import {
     failureOf,
     hasWebauthn,
     hideFailure,
-    type RequestOptionsJson,
     showFailure,
     WEBAUTHN_MESSAGES,
     type WebauthnErrorHandler,
     type WebauthnMessages,
+    type WebauthnRequestOptionsJson,
 } from './webauthnSupport'
 
 export {
@@ -29,6 +29,7 @@ export {
     type WebauthnErrorHandler,
     type WebauthnFailure,
     type WebauthnMessages,
+    type WebauthnRequestOptionsJson,
 } from './webauthnSupport'
 
 export interface WebauthnOptions {
@@ -47,8 +48,8 @@ export interface WebauthnOptions {
 
 /**
  * The passkey ceremonies of a form: on submit, ask the browser for a passkey
- * with the options of `data-webauthn-options` (the JSON of
- * jbtronics/2fa-webauthn, or any server sending binary values in base64url),
+ * with the options of `data-webauthn-options` (JSON, binary values in
+ * base64url, as WebAuthn servers send them),
  * write its answer as JSON in the form's `[data-webauthn-response]` field,
  * then submit the form.
  *
@@ -104,7 +105,7 @@ export function webauthn({
                               signal: controller.signal,
                           })
                         : await navigator.credentials.get({
-                              publicKey: decodeRequestOptions(options as RequestOptionsJson),
+                              publicKey: decodeRequestOptions(options as WebauthnRequestOptionsJson),
                               signal: controller.signal,
                           })
 
@@ -148,7 +149,10 @@ export function webauthn({
  * The options of `data-webauthn-options`, or `null` when the ceremony cannot
  * use them: missing, not JSON, without a challenge, or without a user id to register.
  */
-function readOptions(json: string | undefined, register: boolean): CreationOptionsJson | RequestOptionsJson | null {
+function readOptions(
+    json: string | undefined,
+    register: boolean
+): CreationOptionsJson | WebauthnRequestOptionsJson | null {
     let options: { challenge?: unknown; user?: { id?: unknown } } | null
     try {
         options = JSON.parse(json ?? '')
@@ -157,6 +161,6 @@ function readOptions(json: string | undefined, register: boolean): CreationOptio
     }
 
     return typeof options?.challenge === 'string' && (!register || typeof options.user?.id === 'string')
-        ? (options as CreationOptionsJson | RequestOptionsJson)
+        ? (options as CreationOptionsJson | WebauthnRequestOptionsJson)
         : null
 }

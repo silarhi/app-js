@@ -9,7 +9,7 @@
 
 import { afterEach, describe, expect, it, type Mock, vi } from 'vitest'
 import { byId } from '../src'
-import { passkeyLogin } from '../src/listeners'
+import { passkeyLogin, type WebauthnRequestOptionsJson } from '../src/listeners'
 import { mountFixture, resetFixtures } from '../src/testing'
 
 afterEach(() => {
@@ -24,7 +24,7 @@ const PAGE =
     '<button id="passkey" type="button" data-passkey-login-button hidden>Passkey</button>' +
     '<p id="error" data-webauthn-error hidden></p></form>'
 
-const OPTIONS = { challenge: 'AQID', allowCredentials: [], userVerification: 'required' }
+const OPTIONS: WebauthnRequestOptionsJson = { challenge: 'AQID', allowCredentials: [], userVerification: 'required' }
 
 class FakeAssertion {
     id = 'cred'
@@ -190,6 +190,22 @@ describe('passkeyLogin', () => {
         expect(error().hidden).toBe(true)
     })
 
+    it('shows nothing when the browser aborts the dialog by itself', async () => {
+        FakeAssertion.conditionalGet = false
+        stubServer()
+        stubBrowser(async () => {
+            throw new DOMException('Aborted', 'AbortError')
+        })
+        const onError = vi.fn()
+        mountFixture(PAGE, { listeners: [passkeyLogin({ onError })] })
+
+        button().click()
+        await settle()
+        await settle()
+
+        expect(onError).not.toHaveBeenCalled()
+    })
+
     it('reports an autofill request that fails before the user acted, shows nothing, and does not retry', async () => {
         FakeAssertion.conditionalGet = true
         const fetchMock = vi.fn(async () => new Response('Oops', { status: 500 }))
@@ -323,6 +339,34 @@ describe('passkeyLogin', () => {
         await vi.waitFor(() => expect(get).toHaveBeenCalledOnce())
     })
 
+    it('talks to any server through getOptions and verify, without URLs on the element', async () => {
+        FakeAssertion.conditionalGet = false
+        const fetchMock = stubServer()
+        stubBrowser()
+        const getOptions = vi.fn(async (_element: HTMLElement, _signal: AbortSignal) => OPTIONS)
+        const verify = vi.fn(
+            async (_credential: object, _element: HTMLElement, _signal: AbortSignal): Promise<string | null | false> =>
+                false
+        )
+        const onSuccess = vi.fn()
+        mountFixture(PAGE.replace(/ data-passkey-login-(options|result)="[^"]+"/g, ''), {
+            listeners: [passkeyLogin({ getOptions, verify, onSuccess })],
+        })
+
+        button().click()
+        await vi.waitFor(() => expect(error().textContent).toBe('This passkey could not sign you in.'))
+        expect(getOptions.mock.calls[0][0]).toBe(byId('login'))
+        expect(getOptions.mock.calls[0][1]).toBeInstanceOf(AbortSignal)
+        expect(verify.mock.calls[0][0]).toMatchObject({ id: 'cred', rawId: 'AQ' })
+
+        verify.mockResolvedValue(null)
+        button().click()
+        await vi.waitFor(() =>
+            expect(onSuccess).toHaveBeenCalledWith(window.location.href, byId('login'), expect.anything())
+        )
+        expect(fetchMock).not.toHaveBeenCalled()
+    })
+
     it('reports an element without its URLs', () => {
         stubBrowser()
         const onError = vi.fn()
@@ -332,7 +376,9 @@ describe('passkeyLogin', () => {
         })
 
         expect(onError).toHaveBeenCalledWith(
-            new Error('A passkey login needs its data-passkey-login-options and data-passkey-login-result.'),
+            new Error(
+                'A passkey login needs its data-passkey-login-options and data-passkey-login-result, or getOptions and verify.'
+            ),
             expect.objectContaining({ type: 'connect' })
         )
     })

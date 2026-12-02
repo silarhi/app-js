@@ -27,5 +27,6 @@ export {
     type WebauthnFailure,
     type WebauthnMessages,
     type WebauthnOptions,
+    type WebauthnRequestOptionsJson,
     webauthn,
 } from './webauthn'
