@@ -289,18 +289,14 @@ describe('passkeyLogin', () => {
         expect(button().hidden).toBe(false)
     })
 
-    it.each([
-        ['an unmount', () => resetFixtures()],
-        ['turbo:before-visit', () => document.dispatchEvent(new Event('turbo:before-visit'))],
-        ['turbo:before-cache', () => document.dispatchEvent(new Event('turbo:before-cache'))],
-    ])('aborts the pending request on %s, and starts no other', async (_case, leave) => {
+    it('aborts the pending request on unmount, and starts no other', async () => {
         FakeAssertion.conditionalGet = true
         stubServer()
         const get = stubBrowser()
         mountFixture(PAGE, { listeners: [passkeyLogin()] })
         await vi.waitFor(() => expect(get).toHaveBeenCalledOnce())
 
-        leave()
+        resetFixtures()
         await settle()
         await settle()
 
@@ -308,13 +304,13 @@ describe('passkeyLogin', () => {
         expect(get).toHaveBeenCalledOnce()
     })
 
-    it('starts no autofill request when the page is left while the browser answers its capabilities', async () => {
+    it('starts no autofill request when unmounted while the browser answers its capabilities', async () => {
         FakeAssertion.conditionalGet = true
         stubServer()
         const get = stubBrowser()
         mountFixture(PAGE, { listeners: [passkeyLogin()] })
 
-        document.dispatchEvent(new Event('turbo:before-cache'))
+        resetFixtures()
         await settle()
 
         expect(get).not.toHaveBeenCalled()

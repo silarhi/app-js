@@ -72,8 +72,8 @@ type Mediation = 'conditional' | 'modal'
  * fails before that (its options did not load) is reported through
  * `app.reportError()`, not shown, and not retried.
  *
- * Unmounting the element, `turbo:before-visit` and `turbo:before-cache` abort
- * the pending request; a page Turbo shows again connects a new one.
+ * Unmounting the element aborts the pending request; mounting it again (a
+ * page shown again from a cache) starts a new one.
  */
 export function passkeyLogin({
     selector = '[data-passkey-login]',
@@ -170,25 +170,19 @@ export function passkeyLogin({
                 })
             }
 
-            const abort = () => controller.abort()
-            const offs = [on(document, 'turbo:before-visit', abort), on(document, 'turbo:before-cache', abort)]
-            if (button) {
-                offs.push(
-                    on(button, 'click', (event) => {
-                        event.preventDefault()
-                        hideFailure(element)
-                        start('modal')
-                    })
-                )
-            }
+            const off = button
+                ? on(button, 'click', (event) => {
+                      event.preventDefault()
+                      hideFailure(element)
+                      start('modal')
+                  })
+                : () => undefined
 
             startConditional(controller)
 
             return () => {
-                for (const off of offs) {
-                    off()
-                }
-                abort()
+                off()
+                controller.abort()
             }
         },
     }

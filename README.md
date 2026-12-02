@@ -658,7 +658,8 @@ request waits on connect; a browser that answers neither is not asked. The butto
 WebAuthn; its click aborts the conditional request, waits for it to settle, then asks through the browser's dialog.
 After the user acted (a refused passkey, a closed dialog) the conditional request starts again; one whose options failed
 to load goes to `app.reportError()` and is not retried. `onSuccess(location)` defaults to `window.location.assign()`.
-Unmounting, `turbo:before-visit` and `turbo:before-cache` abort the pending request.
+Unmounting the element aborts the pending request, so a navigation that unmounts the page (Turbo's `TurboHandler` does on
+`turbo:before-cache`) ends it.
 
 ```html
 <form method="post" data-passkey-login data-passkey-login-options="/login/passkey/options" data-passkey-login-result="/login/passkey">
