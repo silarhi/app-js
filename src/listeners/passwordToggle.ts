@@ -30,7 +30,8 @@ export interface PasswordToggleOptions {
  *
  * The password is hidden again before the form sends (a text field would let
  * the browser keep it in its form history) and when the button is unmounted,
- * so Turbo's page cache never holds it in clear.
+ * so a snapshot of the page taken then (Turbo's page cache) never holds it in
+ * clear.
  */
 export function passwordToggle({
     selector = '[data-password-toggle]',

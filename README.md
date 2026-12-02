@@ -560,6 +560,9 @@ const app = new App({ persistent: '[data-turbo-permanent]', listeners: [/* … *
 An unmount of the persistent element itself, or of a frame inside it, still disconnects what it covers, and a
 persistent element the next page dropped is disconnected by the next unmount.
 
+The ready-made listeners know no Turbo: `submitOnce()` is told of the submissions Turbo sends itself with
+`submitOnce({ lockOn: ['submit', 'turbo:submit-start'], releaseOn: ['pageshow', 'turbo:submit-end'] })`.
+
 ### HTTP
 
 ```js
@@ -611,7 +614,7 @@ import {
 new App({
     listeners: [
         autoSubmit(), // [data-autosubmit]
-        autoSubmit({ selector: '[data-otp-autosubmit]', event: 'complete.bs.otpInput' }),
+        autoSubmit({ selector: '[data-otp-autosubmit]', submitOn: ['complete.bs.otpInput'] }),
         submitOnce(), // form[data-submit-once]
         checkAll({ selector: '.check-all-container', master: '.check-all', item: '.check-item' }),
         passwordToggle(), // [data-password-toggle]
@@ -624,7 +627,7 @@ new App({
 
 | Listener | Markup | Does |
 |---|---|---|
-| `autoSubmit()` | `[data-autosubmit]` on a field (or a form) | `requestSubmit()` its form on `change` (or the `event` given) |
+| `autoSubmit()` | `[data-autosubmit]` on a field (or a form) | `requestSubmit()` its form on the events of `submitOn` (default `['change']`) |
 | `submitOnce()` | `form[data-submit-once]` | disables its submit buttons while it submits, sets `aria-busy` |
 | `checkAll()` | `[data-check-all]` holding `[data-check-all-master]`, `[data-check-all-item]`, `[data-check-all-action]` | a master checks every item (indeterminate when some are); the actions show once one is checked |
 | `passwordToggle()` | `[data-password-toggle][aria-controls]`, `data-password-toggle-label-show` / `data-password-toggle-label-hide`, `[data-password-toggle-icon="show"/"hide"]` | shows / hides the password, hidden again on submit and on unmount |
@@ -632,8 +635,14 @@ new App({
 | `webauthn()` | `form[data-webauthn-options]` (JSON), `data-webauthn-action="register"`, `data-webauthn-autostart`, `[data-webauthn-response]`, `[data-webauthn-error]` | runs the passkey ceremony on submit (or at once with `autostart`), then submits its answer |
 | `passkeyLogin()` | `[data-passkey-login]` with `data-passkey-login-options` and `data-passkey-login-result` URLs, `[data-passkey-login-button][hidden]`, `[data-webauthn-error]` | signs in with a passkey, no password: from the autofill of the `autocomplete="username webauthn"` field, or the button |
 
-`submitOnce()` waits for every submit handler: a submission one cancelled (validation, a confirm dialog) disables
-nothing, and a Turbo one locks on `turbo:submit-start` and releases on `turbo:submit-end`. `checkAll()` and
+`autoSubmit({ event })` still works, with a deprecation warning: it became `submitOn`, a list like the events of
+`submitOnce()`.
+
+`submitOnce()` locks on the events of `lockOn` (default `['submit']`) and releases on those of `releaseOn` (default
+`['pageshow']`, the page restored from the back/forward cache), on the form or the window. It waits for every handler of
+a cancelable one: a submission one cancelled (validation, a confirm dialog) disables nothing. A library that cancels
+`submit` to send the form itself adds its own events to the defaults:
+`submitOnce({ lockOn: ['submit', 'turbo:submit-start'], releaseOn: ['pageshow', 'turbo:submit-end'] })` with Turbo. `checkAll()` and
 `passwordToggle()` hide with the app-wide class (`setHiddenClass('d-none')` for Bootstrap).
 
 `webauthn()` shows its failures in English by default: replace any of its `messages` (`unsupported`, `notAllowed`,

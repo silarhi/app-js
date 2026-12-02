@@ -7,7 +7,7 @@
  * with this source code in the file LICENSE.
  */
 
-/** The former attributes already reported: one warning per page is enough. */
+/** The deprecations already reported: one warning per page is enough. */
 const reported = new Set<string>()
 
 /**
@@ -20,12 +20,23 @@ export function getDataAttribute(element: Element, attribute: string, legacy: st
         return undefined
     }
 
-    if (!element.hasAttribute(attribute) && !reported.has(legacy)) {
-        reported.add(legacy)
-        console.warn(`The "${legacy}" attribute is deprecated, use "${attribute}" instead.`)
+    if (!element.hasAttribute(attribute)) {
+        warnDeprecated(legacy, `The "${legacy}" attribute is deprecated, use "${attribute}" instead.`)
     }
 
     return value
+}
+
+/**
+ * Warn once per page that `subject` is deprecated, until the next major version.
+ */
+export function warnDeprecated(subject: string, message: string): void {
+    if (reported.has(subject)) {
+        return
+    }
+
+    reported.add(subject)
+    console.warn(message)
 }
 
 /**

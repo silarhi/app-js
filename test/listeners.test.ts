@@ -43,7 +43,21 @@ describe('autoSubmit', () => {
         expect(submit).toHaveBeenCalledTimes(2)
     })
 
-    it('submits on the event it is given', () => {
+    it('submits on the events it is given only', () => {
+        mountFixture('<form id="otp"><div id="code" data-otp-autosubmit></div></form>', {
+            listeners: [autoSubmit({ selector: '[data-otp-autosubmit]', submitOn: ['complete.bs.otpInput', 'paste'] })],
+        })
+        const submit = vi.spyOn(form('otp'), 'requestSubmit').mockImplementation(() => undefined)
+
+        byId('code')?.dispatchEvent(new Event('change'))
+        byId('code')?.dispatchEvent(new Event('complete.bs.otpInput'))
+        byId('code')?.dispatchEvent(new Event('paste'))
+
+        expect(submit).toHaveBeenCalledTimes(2)
+    })
+
+    it('still takes the former event option, with a deprecation warning', () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
         mountFixture('<form id="otp"><div id="code" data-otp-autosubmit></div></form>', {
             listeners: [autoSubmit({ selector: '[data-otp-autosubmit]', event: 'complete.bs.otpInput' })],
         })
@@ -53,6 +67,7 @@ describe('autoSubmit', () => {
         byId('code')?.dispatchEvent(new Event('complete.bs.otpInput'))
 
         expect(submit).toHaveBeenCalledOnce()
+        expect(warn.mock.calls).toEqual([['The "event" option of autoSubmit() is deprecated, use "submitOn" instead.']])
     })
 })
 
@@ -93,8 +108,10 @@ describe('submitOnce', () => {
         expect(button('send').disabled).toBe(false)
     })
 
-    it('locks on a Turbo submission, and releases what it disabled once it ends', () => {
-        mountFixture(PAGE, { listeners: [submitOnce()] })
+    const TURBO = { lockOn: ['submit', 'turbo:submit-start'], releaseOn: ['pageshow', 'turbo:submit-end'] }
+
+    it('locks on a submission a library took over, and releases what it disabled once it ends', () => {
+        mountFixture(PAGE, { listeners: [submitOnce(TURBO)] })
 
         form('order').dispatchEvent(new Event('turbo:submit-start'))
         expect(button('send').disabled).toBe(true)
@@ -105,8 +122,8 @@ describe('submitOnce', () => {
         expect(form('order').hasAttribute('aria-busy')).toBe(false)
     })
 
-    it('locks once for repeated Turbo starts, so the end releases every button', () => {
-        mountFixture(PAGE, { listeners: [submitOnce()] })
+    it('locks once for repeated starts, so the end releases every button', () => {
+        mountFixture(PAGE, { listeners: [submitOnce(TURBO)] })
 
         form('order').dispatchEvent(new Event('turbo:submit-start'))
         form('order').dispatchEvent(new Event('turbo:submit-start'))
@@ -114,6 +131,37 @@ describe('submitOnce', () => {
 
         expect(button('send').disabled).toBe(false)
         expect(button('outside').disabled).toBe(false)
+    })
+
+    it('listens to no library event unless told to', () => {
+        mountFixture(PAGE, { listeners: [submitOnce()] })
+
+        form('order').dispatchEvent(new Event('turbo:submit-start'))
+
+        expect(button('send').disabled).toBe(false)
+    })
+
+    it('locks and releases on the events it is given only', () => {
+        mountFixture(PAGE, { listeners: [submitOnce({ lockOn: ['ajax:send'], releaseOn: ['ajax:complete'] })] })
+
+        submit()
+        expect(button('send').disabled).toBe(false)
+
+        form('order').dispatchEvent(new Event('ajax:send'))
+        window.dispatchEvent(new Event('pageshow'))
+        expect(button('send').disabled).toBe(true)
+
+        form('order').dispatchEvent(new Event('ajax:complete'))
+        expect(button('send').disabled).toBe(false)
+    })
+
+    it('ignores the events of another form that bubble up to the window', () => {
+        mountFixture(`${PAGE}<form id="search"></form>`, { listeners: [submitOnce()] })
+
+        form('search').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+        vi.runAllTimers()
+
+        expect(button('send').disabled).toBe(false)
     })
 
     it('disables submit inputs and leaves the other inputs alone', () => {
@@ -132,6 +180,13 @@ describe('submitOnce', () => {
 
         submit()
         window.dispatchEvent(new Event('pageshow'))
+        expect(button('send').disabled).toBe(false)
+
+        // Browsers fire pageshow on the window with the document as its target
+        submit()
+        const pageshow = new Event('pageshow')
+        Object.defineProperty(pageshow, 'target', { value: document })
+        window.dispatchEvent(pageshow)
         expect(button('send').disabled).toBe(false)
 
         submit()
