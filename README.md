@@ -598,7 +598,15 @@ helper takes `fetch()` options last (headers, `signal`…), and `request(url, in
 `data-` attributes, so an app bundles only the ones it registers and can keep its own markup:
 
 ```js
-import { autoSubmit, checkAll, copyToClipboard, passwordToggle, submitOnce, webauthn } from '@silarhi/app-js/listeners'
+import {
+    autoSubmit,
+    checkAll,
+    copyToClipboard,
+    passkeyLogin,
+    passwordToggle,
+    submitOnce,
+    webauthn,
+} from '@silarhi/app-js/listeners'
 
 new App({
     listeners: [
@@ -609,6 +617,7 @@ new App({
         passwordToggle(), // [data-password-toggle]
         copyToClipboard({ onSuccess: (button, text, { app }) => app.get('toasts').success('Copied') }),
         webauthn({ messages: { notAllowed: 'La clé d’accès n’a pas été utilisée : réessayez.' } }),
+        passkeyLogin(), // [data-passkey-login]
     ],
 })
 ```
@@ -620,16 +629,42 @@ new App({
 | `checkAll()` | `[data-check-all]` holding `[data-check-all-master]`, `[data-check-all-item]`, `[data-check-all-action]` | a master checks every item (indeterminate when some are); the actions show once one is checked |
 | `passwordToggle()` | `[data-password-toggle][aria-controls]`, `data-password-toggle-label-show` / `data-password-toggle-label-hide`, `[data-password-toggle-icon="show"/"hide"]` | shows / hides the password, hidden again on submit and on unmount |
 | `copyToClipboard()` | `[data-copy="text"]` or `[data-copy-target="#selector"]` | copies on click, then `onSuccess` / `onError` |
-| `webauthn()` | `form[data-webauthn-options]` (JSON), `data-webauthn-action="register"`, `[data-webauthn-response]`, `[data-webauthn-error]` | runs the passkey ceremony on submit, then submits its answer |
+| `webauthn()` | `form[data-webauthn-options]` (JSON), `data-webauthn-action="register"`, `data-webauthn-autostart`, `[data-webauthn-response]`, `[data-webauthn-error]` | runs the passkey ceremony on submit (or at once with `autostart`), then submits its answer |
+| `passkeyLogin()` | `[data-passkey-login]` with `data-passkey-login-options` and `data-passkey-login-result` URLs, `[data-passkey-login-button][hidden]`, `[data-webauthn-error]` | signs in with a passkey, no password: from the autofill of the `autocomplete="username webauthn"` field, or the button |
 
 `submitOnce()` waits for every submit handler: a submission one cancelled (validation, a confirm dialog) disables
 nothing, and a Turbo one locks on `turbo:submit-start` and releases on `turbo:submit-end`. `checkAll()` and
 `passwordToggle()` hide with the app-wide class (`setHiddenClass('d-none')` for Bootstrap).
 
 `webauthn()` shows its failures in English by default: replace any of its `messages` (`unsupported`, `notAllowed`,
-`alreadyRegistered`, `invalidOptions`, `failed(message)`). A form whose `data-webauthn-options` are missing, not JSON,
+`alreadyRegistered`, `invalidOptions`, `refused`, `failed(message)`). A form whose `data-webauthn-options` are missing, not JSON,
 or without a `challenge` (or a `user.id` to register), as one of a custom `selector` can be, does not ask the browser:
 it shows `invalidOptions` and goes to `app.reportError()`, so the bug of the page reaches `onError`.
+`onError(element, { reason, message, error }, context)` shows a failure another way (a toast) instead of the
+`[data-webauthn-error]` element, and `webauthn({ beforeSubmit })` runs right before the native `submit()`, which fires
+no `submit` event (release a leave-the-page guard there). Options are read with the browser's
+`PublicKeyCredential.parseCreationOptionsFromJSON()` / `parseRequestOptionsFromJSON()` and the answer written with its
+`toJSON()` when it has them; without them (iOS before 18.4), or when the parser refuses padded base64, the listeners
+decode base64url themselves.
+
+`passkeyLogin()` fits the firewall authenticator of `web-auth/webauthn-symfony-bundle`: the options URL is POSTed `{}`
+and answers fresh request options (`allowCredentials: []`), the result URL is POSTed the browser's answer and answers
+2xx `{"location": "…"}` once signed in, 4xx when it refuses the passkey (`refused`). When
+`getClientCapabilities()` (or `isConditionalMediationAvailable()`) says the browser has passkey autofill, a conditional
+request waits on connect; a browser that answers neither is not asked. The button is shown once the browser has
+WebAuthn; its click aborts the conditional request, waits for it to settle, then asks through the browser's dialog.
+After the user acted (a refused passkey, a closed dialog) the conditional request starts again; one whose options failed
+to load goes to `app.reportError()` and is not retried. `onSuccess(location)` defaults to `window.location.assign()`.
+Unmounting, `turbo:before-visit` and `turbo:before-cache` abort the pending request.
+
+```html
+<form method="post" data-passkey-login data-passkey-login-options="/login/passkey/options" data-passkey-login-result="/login/passkey">
+    <button type="button" data-passkey-login-button hidden>Se connecter avec une clé d’accès</button>
+    <p data-webauthn-error hidden></p>
+    <input type="email" name="email" autocomplete="username webauthn">
+    …
+</form>
+```
 
 ### Testing
 
