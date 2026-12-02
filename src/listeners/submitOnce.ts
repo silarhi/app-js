@@ -13,6 +13,14 @@ import type { Listener } from '../types'
 export interface SubmitOnceOptions {
     /** Default `form[data-submit-once]`. */
     selector?: string
+    /**
+     * Events on the form that start a submission a library took over (it
+     * cancelled the `submit` event to send the form itself), such as Turbo's
+     * `turbo:submit-start`. Default: none.
+     */
+    lockOn?: string[]
+    /** Events on the form that end such a submission, such as Turbo's `turbo:submit-end`. Default: none. */
+    releaseOn?: string[]
 }
 
 type SubmitButton = HTMLButtonElement | HTMLInputElement
@@ -22,12 +30,17 @@ type SubmitButton = HTMLButtonElement | HTMLInputElement
  * does not send it twice. The form gets `aria-busy="true"` meanwhile, for a
  * spinner to hang on.
  *
- * The buttons come back after a Turbo submission (`turbo:submit-end`), when
- * the browser restores the page from its back/forward cache, and when the
- * form is unmounted. A submission a handler cancelled (validation, a confirm
- * dialog) disables nothing.
+ * The buttons come back when the browser restores the page from its
+ * back/forward cache, and when the form is unmounted. A submission a handler
+ * cancelled (validation, a confirm dialog) disables nothing: a library that
+ * sends the form itself (Turbo, a `fetch()`) tells when it starts and ends
+ * with the events of `lockOn` and `releaseOn`.
  */
-export function submitOnce({ selector = 'form[data-submit-once]' }: SubmitOnceOptions = {}): Listener<HTMLFormElement> {
+export function submitOnce({
+    selector = 'form[data-submit-once]',
+    lockOn = [],
+    releaseOn = [],
+}: SubmitOnceOptions = {}): Listener<HTMLFormElement> {
     return {
         selector,
         connect(form) {
@@ -56,8 +69,8 @@ export function submitOnce({ selector = 'form[data-submit-once]' }: SubmitOnceOp
 
             // Once every handler ran: the submitter is still sent (the browser
             // reads the form when the event ends), and a cancelled submission is
-            // known. Turbo cancels the ones it takes over, and locks on its own
-            // turbo:submit-start below.
+            // known. A library cancels the ones it takes over, and locks on its
+            // own lockOn events below.
             const onSubmit = (event: SubmitEvent) => {
                 timer = setTimeout(() => {
                     if (!event.defaultPrevented) {
@@ -68,8 +81,8 @@ export function submitOnce({ selector = 'form[data-submit-once]' }: SubmitOnceOp
 
             const cleanups = [
                 on(form, 'submit', onSubmit),
-                on(form, 'turbo:submit-start', lock),
-                on(form, 'turbo:submit-end', release),
+                ...lockOn.map((event) => on(form, event, lock)),
+                ...releaseOn.map((event) => on(form, event, release)),
                 on(window, 'pageshow', release),
             ]
 

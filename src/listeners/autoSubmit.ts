@@ -23,8 +23,8 @@ export interface AutoSubmitOptions {
  * `form` attribute, which `field.form` follows; on a form, any change in it
  * submits it.
  *
- * `requestSubmit()` fires `submit`, so validation, Turbo and `submitOnce()`
- * take it as a click on the submit button.
+ * `requestSubmit()` fires `submit`, so validation, `submitOnce()` and a
+ * library sending forms itself (Turbo) take it as a click on the submit button.
  */
 export function autoSubmit({
     selector = '[data-autosubmit]',

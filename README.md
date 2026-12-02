@@ -560,6 +560,9 @@ const app = new App({ persistent: '[data-turbo-permanent]', listeners: [/* … *
 An unmount of the persistent element itself, or of a frame inside it, still disconnects what it covers, and a
 persistent element the next page dropped is disconnected by the next unmount.
 
+The ready-made listeners know no Turbo: `submitOnce()` is told of the submissions Turbo sends itself with
+`submitOnce({ lockOn: ['turbo:submit-start'], releaseOn: ['turbo:submit-end'] })`.
+
 ### HTTP
 
 ```js
@@ -633,7 +636,8 @@ new App({
 | `passkeyLogin()` | `[data-passkey-login]` with `data-passkey-login-options` and `data-passkey-login-result` URLs, `[data-passkey-login-button][hidden]`, `[data-webauthn-error]` | signs in with a passkey, no password: from the autofill of the `autocomplete="username webauthn"` field, or the button |
 
 `submitOnce()` waits for every submit handler: a submission one cancelled (validation, a confirm dialog) disables
-nothing, and a Turbo one locks on `turbo:submit-start` and releases on `turbo:submit-end`. `checkAll()` and
+nothing. A library that cancels it to send the form itself tells when that starts and ends through events on the form:
+`submitOnce({ lockOn: ['turbo:submit-start'], releaseOn: ['turbo:submit-end'] })` with Turbo. `checkAll()` and
 `passwordToggle()` hide with the app-wide class (`setHiddenClass('d-none')` for Bootstrap).
 
 `webauthn()` shows its failures in English by default: replace any of its `messages` (`unsupported`, `notAllowed`,

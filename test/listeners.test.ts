@@ -93,8 +93,10 @@ describe('submitOnce', () => {
         expect(button('send').disabled).toBe(false)
     })
 
-    it('locks on a Turbo submission, and releases what it disabled once it ends', () => {
-        mountFixture(PAGE, { listeners: [submitOnce()] })
+    const TURBO = { lockOn: ['turbo:submit-start'], releaseOn: ['turbo:submit-end'] }
+
+    it('locks on a submission a library took over, and releases what it disabled once it ends', () => {
+        mountFixture(PAGE, { listeners: [submitOnce(TURBO)] })
 
         form('order').dispatchEvent(new Event('turbo:submit-start'))
         expect(button('send').disabled).toBe(true)
@@ -105,8 +107,8 @@ describe('submitOnce', () => {
         expect(form('order').hasAttribute('aria-busy')).toBe(false)
     })
 
-    it('locks once for repeated Turbo starts, so the end releases every button', () => {
-        mountFixture(PAGE, { listeners: [submitOnce()] })
+    it('locks once for repeated starts, so the end releases every button', () => {
+        mountFixture(PAGE, { listeners: [submitOnce(TURBO)] })
 
         form('order').dispatchEvent(new Event('turbo:submit-start'))
         form('order').dispatchEvent(new Event('turbo:submit-start'))
@@ -114,6 +116,14 @@ describe('submitOnce', () => {
 
         expect(button('send').disabled).toBe(false)
         expect(button('outside').disabled).toBe(false)
+    })
+
+    it('listens to no library event unless told to', () => {
+        mountFixture(PAGE, { listeners: [submitOnce()] })
+
+        form('order').dispatchEvent(new Event('turbo:submit-start'))
+
+        expect(button('send').disabled).toBe(false)
     })
 
     it('disables submit inputs and leaves the other inputs alone', () => {
