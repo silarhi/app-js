@@ -7,13 +7,16 @@
  * with this source code in the file LICENSE.
  */
 
+import { warnDeprecated } from '../deprecation'
 import { on } from '../dom'
 import type { Listener } from '../types'
 
 export interface AutoSubmitOptions {
     /** Default `[data-autosubmit]`. */
     selector?: string
-    /** The event that submits, default `change`: a widget's own one (`complete.bs.otpInput`) works too. */
+    /** The events that submit, default `['change']`: a widget's own one (`complete.bs.otpInput`) works too. */
+    submitOn?: string[]
+    /** @deprecated use `submitOn` */
     event?: string
 }
 
@@ -28,11 +31,25 @@ export interface AutoSubmitOptions {
  */
 export function autoSubmit({
     selector = '[data-autosubmit]',
-    event = 'change',
+    submitOn,
+    event,
 }: AutoSubmitOptions = {}): Listener<HTMLElement> {
+    if (event !== undefined) {
+        warnDeprecated('autoSubmit.event', 'The "event" option of autoSubmit() is deprecated, use "submitOn" instead.')
+    }
+    const types = submitOn ?? (event !== undefined ? [event] : ['change'])
+
     return {
         selector,
-        connect: (element) => on(element, event, () => formOf(element)?.requestSubmit()),
+        connect(element) {
+            const cleanups = types.map((type) => on(element, type, () => formOf(element)?.requestSubmit()))
+
+            return () => {
+                for (const cleanup of cleanups) {
+                    cleanup()
+                }
+            }
+        },
     }
 }
 
