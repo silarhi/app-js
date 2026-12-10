@@ -422,9 +422,9 @@ item added with `values` differs from its prototype, so it asks. Removing an ite
 `data-track-changes` form as `changed`. A remove button can remove another ancestor than its item with
 `data-collection-item=".selector"`.
 
-The former unscoped names (`data-index`, `data-confirm-message`, `data-item`, and `passwordToggle()`'s
-`data-label-show` / `data-label-hide`) are still read, with a deprecation warning in the console the first time each
-one is met, until the next major version.
+Since 1.0, the former unscoped names (`data-index`, `data-confirm-message`, `data-item`, and `passwordToggle()`'s
+`data-label-show` / `data-label-hide`) are no longer read: rename them to their `data-collection-*` and
+`data-password-toggle-label-*` forms.
 
 From a page, `collections.each(form.get('items'), ({ item, index, form }) => form.field('label').onChange(…))`
 runs for existing items and for every added one, with each item as a `FormView`, and returns its unsubscription.
@@ -635,7 +635,7 @@ new App({
 | `webauthn()` | `form[data-webauthn-options]` (JSON), `data-webauthn-action="register"`, `data-webauthn-autostart`, `[data-webauthn-response]`, `[data-webauthn-error]` | runs the passkey ceremony on submit (or at once with `autostart`), then submits its answer |
 | `passkeyLogin()` | `[data-passkey-login]` with `data-passkey-login-options` and `data-passkey-login-result` URLs, `[data-passkey-login-button][hidden]`, `[data-webauthn-error]` | signs in with a passkey, no password: from the autofill of the `autocomplete="username webauthn"` field, or the button |
 
-`autoSubmit({ event })` still works, with a deprecation warning: it became `submitOn`, a list like the events of
+Since 1.0, `autoSubmit()` no longer takes the former `event` option: pass `submitOn`, a list like the events of
 `submitOnce()`.
 
 `submitOnce()` locks on the events of `lockOn` (default `['submit']`) and releases on those of `releaseOn` (default

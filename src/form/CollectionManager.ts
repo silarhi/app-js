@@ -8,7 +8,6 @@
  */
 
 import type { App } from '../App'
-import { getDataAttribute } from '../deprecation'
 import { appendHTML, byId, on, trigger } from '../dom'
 import type { Cleanup } from '../types'
 import { hasChanged, markFormChanged } from './changes'
@@ -164,9 +163,7 @@ export class CollectionManager {
      * Resolves to whether it was removed.
      */
     async remove(target: HTMLElement, { confirm = true }: { confirm?: boolean } = {}): Promise<boolean> {
-        const item = target.closest<HTMLElement>(
-            getDataAttribute(target, 'data-collection-item', 'data-item') || this.selectors.item
-        )
+        const item = target.closest<HTMLElement>(target.getAttribute('data-collection-item') || this.selectors.item)
         const collection = item?.parentElement?.closest<HTMLElement>(this.selectors.collection)
         if (!item || !collection) {
             return false
@@ -238,8 +235,8 @@ export class CollectionManager {
      * nothing typed in it is lost.
      */
     async #confirmRemoval(target: HTMLElement, detail: CollectionItemDetail): Promise<boolean> {
-        const message = getDataAttribute(target, 'data-collection-confirm-message', 'data-confirm-message')
-        if (message === undefined || (this.#added.has(detail.item) && !hasChanged(detail.item))) {
+        const message = target.getAttribute('data-collection-confirm-message')
+        if (message === null || (this.#added.has(detail.item) && !hasChanged(detail.item))) {
             return true
         }
 
@@ -282,7 +279,7 @@ export class CollectionManager {
      * or a submitted form re-rendered with its original keys.
      */
     #nextIndex(collection: HTMLElement, view: FormView): number {
-        const stored = Number.parseInt(getDataAttribute(collection, 'data-collection-index', 'data-index') ?? '', 10)
+        const stored = Number.parseInt(collection.getAttribute('data-collection-index') ?? '', 10)
         if (!Number.isNaN(stored)) {
             return stored
         }
