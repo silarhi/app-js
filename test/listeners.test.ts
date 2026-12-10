@@ -9,13 +9,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { byId } from '../src'
-import { resetDeprecations } from '../src/deprecation'
 import { autoSubmit, checkAll, copyToClipboard, passwordToggle, submitOnce, webauthn } from '../src/listeners'
 import { mountFixture, resetFixtures } from '../src/testing'
 
 afterEach(() => {
     resetFixtures()
-    resetDeprecations()
     vi.unstubAllGlobals()
     vi.useRealTimers()
     vi.restoreAllMocks()
@@ -54,20 +52,6 @@ describe('autoSubmit', () => {
         byId('code')?.dispatchEvent(new Event('paste'))
 
         expect(submit).toHaveBeenCalledTimes(2)
-    })
-
-    it('still takes the former event option, with a deprecation warning', () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-        mountFixture('<form id="otp"><div id="code" data-otp-autosubmit></div></form>', {
-            listeners: [autoSubmit({ selector: '[data-otp-autosubmit]', event: 'complete.bs.otpInput' })],
-        })
-        const submit = vi.spyOn(form('otp'), 'requestSubmit').mockImplementation(() => undefined)
-
-        byId('code')?.dispatchEvent(new Event('change'))
-        byId('code')?.dispatchEvent(new Event('complete.bs.otpInput'))
-
-        expect(submit).toHaveBeenCalledOnce()
-        expect(warn.mock.calls).toEqual([['The "event" option of autoSubmit() is deprecated, use "submitOn" instead.']])
     })
 })
 
@@ -339,19 +323,14 @@ describe('passwordToggle', () => {
         expect(button('ghost').hasAttribute('aria-pressed')).toBe(false)
     })
 
-    it('still reads the former label attributes, with a deprecation warning', () => {
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    it('no longer reads the former label attributes', () => {
         mountFixture(PAGE.replaceAll('data-password-toggle-label-', 'data-label-'), { listeners: [passwordToggle()] })
+        const label = button('eye').getAttribute('aria-label')
 
         button('eye').click()
-        expect(button('eye').getAttribute('aria-label')).toBe('Hide')
-        button('eye').click()
-        expect(button('eye').getAttribute('aria-label')).toBe('Show')
 
-        expect(warn.mock.calls).toEqual([
-            ['The "data-label-hide" attribute is deprecated, use "data-password-toggle-label-hide" instead.'],
-            ['The "data-label-show" attribute is deprecated, use "data-password-toggle-label-show" instead.'],
-        ])
+        expect(button('eye').getAttribute('aria-pressed')).toBe('true')
+        expect(button('eye').getAttribute('aria-label')).toBe(label)
     })
 })
 
