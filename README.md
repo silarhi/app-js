@@ -707,6 +707,13 @@ it('cleans up', () => {
 `mount()` would and returns its cleanup; `connectListenerWithoutCleanup()` is for a listener that leaves nothing to
 undo, `connectListenerAsync()` for an async `connect`. Without `app`, a bare one is passed.
 
+## Release
+
+Add the version's section to [CHANGELOG.md](CHANGELOG.md) and merge it, then publish a GitHub Release whose tag is that
+version (`v1.2.3`) on `main`: the `Publish` workflow builds the package and publishes it to npm with provenance, with
+the version taken from the tag, so never bump `package.json` by hand. A failed publish can be re-run with "Run
+workflow" on the existing tag; a version already on npm is skipped.
+
 ## License
 
 MIT
